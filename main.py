@@ -1,0 +1,163 @@
+import asyncio
+import flet as ft
+
+from services import auth_service
+from services.api_client import api, ApiError, NoAutorizado
+from ui.components import pantalla_pendiente
+from ui.screens import destinos, destino_form
+
+
+async def _ejecutar(resultado):
+    """Algunas acciones de Flet son síncronas y otras async según la versión."""
+    if asyncio.iscoroutine(resultado):
+        await resultado
+
+
+async def main(page: ft.Page):
+    prefs = ft.SharedPreferences()
+    page.services.append(prefs)
+
+    page.title = "Destinos Soñados"
+    page.theme_mode = ft.ThemeMode.LIGHT
+    page.theme = ft.Theme(color_scheme_seed=ft.Colors.TEAL)
+    page.dark_theme = ft.Theme(color_scheme_seed=ft.Colors.TEAL)
+
+    # ---------------- Login ----------------
+    async def mostrar_login(mensaje: str | None = None):
+        page.appbar = None 
+        page.floating_action_button = None
+        page.drawer = None
+        email = ft.TextField(label="Correo", keyboard_type=ft.KeyboardType.EMAIL)
+        clave = ft.TextField(label="Contraseña", password=True, can_reveal_password=True)
+        error = ft.Text(mensaje or "", color=ft.Colors.RED)
+        cargando = ft.ProgressRing(visible=False)
+
+        async def entrar(e):
+            error.value = ""
+            if not email.value or not clave.value:
+                error.value = "Escribe tu correo y tu contraseña."
+                page.update()
+                return
+            cargando.visible = True
+            page.update()
+            try:
+                u = await asyncio.to_thread(auth_service.login, email.value.strip(), clave.value)
+                await prefs.set("token", api.token)
+                await mostrar_app(u)
+                return
+            except ApiError as ex:
+                error.value = ex.message
+                if ex.status == 422:
+                    error.value = " ".join(m for lst in ex.errors.values() for m in lst) or ex.message
+            cargando.visible = False
+            page.update()
+
+        page.controls.clear()
+        page.add(ft.SafeArea(ft.Column(
+            [ft.Icon(ft.Icons.TRAVEL_EXPLORE, size=64),
+             ft.Text("Destinos Soñados", size=24, weight=ft.FontWeight.BOLD),
+             email, clave, error, cargando,
+             ft.Button("Iniciar sesión", icon=ft.Icons.LOGIN, on_click=entrar)],
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=16)))
+        page.update()
+
+    async def cerrar_sesion(vencida: bool = False):
+        if not vencida:
+            await asyncio.to_thread(auth_service.logout)
+        api.token = None
+        await prefs.remove("token")
+        await mostrar_login("Tu sesión venció. Inicia sesión de nuevo." if vencida else None)
+
+    async def sesion_vencida():
+        await cerrar_sesion(vencida=True)
+
+    # ---------------- App con menú ----------------
+    async def mostrar_app(u):
+        # Opciones según el rol: el usuario normal solo ve Destinos.
+        opciones = [("destinos", "Destinos", ft.Icons.PLACE)]
+        if u.es_admin:
+            opciones += [("reservas", "Reservas", ft.Icons.CONFIRMATION_NUMBER),
+                         ("dashboard", "Dashboard", ft.Icons.DASHBOARD)]
+        opciones.append(("salir", "Cerrar sesión", ft.Icons.LOGOUT))
+
+        contenido = ft.Container(expand=True, padding=10)
+        titulo = ft.Text("Destinos")
+
+        async def mostrar_destinos():
+            titulo.value = "Destinos"
+            ctrl, cargar = destinos.construir(page, u.es_admin, sesion_vencida, abrir_form)
+            contenido.content = ctrl
+            page.floating_action_button = (
+                ft.FloatingActionButton(icon=ft.Icons.ADD, on_click=nuevo_destino)
+                if u.es_admin else None)
+            page.update()
+            await cargar()
+
+        async def nuevo_destino(e):
+            await abrir_form(None)
+
+        async def abrir_form(destino):
+            titulo.value = "Editar destino" if destino else "Nuevo destino"
+            page.floating_action_button = None
+            ctrl, iniciar = destino_form.construir(
+                page, destino, volver=mostrar_destinos, on_sesion_vencida=sesion_vencida)
+            contenido.content = ctrl
+            page.update()
+            await iniciar()
+
+        async def ir_a(clave: str):
+            if clave == "salir":
+                await cerrar_sesion()
+                return
+            if clave == "destinos":
+                await mostrar_destinos()
+                return
+            titulo.value = dict((k, n) for k, n, _ in opciones)[clave]
+            page.floating_action_button = None
+            contenido.content = pantalla_pendiente(titulo.value)
+            page.update()
+
+        async def al_cambiar(e):
+            clave = opciones[e.control.selected_index][0]
+            if hasattr(page, "close_drawer"):
+                await _ejecutar(page.close_drawer())
+            await ir_a(clave)
+
+        page.drawer = ft.NavigationDrawer(
+            selected_index=0,
+            on_change=al_cambiar,
+            controls=[
+                ft.Container(ft.Text(f"{u.name}\n{u.email}", weight=ft.FontWeight.BOLD),
+                             padding=20),
+                *[ft.NavigationDrawerDestination(label=n, icon=i) for _, n, i in opciones],
+            ],
+        )
+
+        async def abrir_menu(e):
+            await _ejecutar(page.show_drawer())
+
+        page.appbar = ft.AppBar(
+            leading=ft.IconButton(ft.Icons.MENU, on_click=abrir_menu),
+            title=titulo)
+
+        page.controls.clear()
+        page.add(ft.SafeArea(contenido, expand=True))
+        await ir_a("destinos")
+
+    # ---------------- Arranque ----------------
+    token = await prefs.get("token")
+    if token:
+        api.token = token
+        try:
+            await mostrar_app(await asyncio.to_thread(auth_service.me))
+            return
+        except NoAutorizado:
+            await cerrar_sesion(vencida=True)
+            return
+        except ApiError as ex:
+            await mostrar_login(ex.message)
+            return
+    await mostrar_login()
+
+
+ft.run(main)
