@@ -1,4 +1,5 @@
 import re
+from datetime import date
 
 # Letras (con tildes), números, espacios y signos comunes. Rechaza <, >, {, }, etc.
 _TEXTO = re.compile(r"^[\w\s.,;:!?()'\-/&#áéíóúüñÁÉÍÓÚÜÑ]*$", re.UNICODE)
@@ -33,3 +34,11 @@ def numero(valor: str, campo: str, minimo=None, maximo=None, entero=False, oblig
         return f"{campo} debe ser mayor o igual a {minimo}."
     if maximo is not None and n > maximo:
         return f"{campo} debe ser menor o igual a {maximo}."
+
+def fecha(valor: str, campo: str) -> str | None:
+    if not valor:
+        return f"{campo} es obligatoria."
+    try:
+        date.fromisoformat(valor)
+    except ValueError:
+        return f"{campo} no es una fecha válida."

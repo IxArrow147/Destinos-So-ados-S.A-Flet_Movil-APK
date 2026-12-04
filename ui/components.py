@@ -1,5 +1,6 @@
 import flet as ft
 import asyncio
+from datetime import datetime
 
 
 def bloque_error(texto: str, on_reintentar) -> ft.Control:
@@ -62,3 +63,46 @@ async def confirmar(page, titulo: str, mensaje: str) -> bool:
     ]
     _abrir(page, dlg)
     return await fut
+
+COLOR_ESTADO = {
+    "Confirmada": ft.Colors.GREEN,
+    "Pendiente": ft.Colors.ORANGE,
+    "Cancelada": ft.Colors.RED,
+}
+
+
+def color_estado(estado):
+    return COLOR_ESTADO.get(estado, ft.Colors.GREY)
+
+
+def campo_fecha(page, etiqueta: str, valor: str = "", limpiable: bool = False):
+    """Campo de fecha de solo lectura: solo se llena con el DatePicker."""
+    texto = ft.TextField(label=etiqueta, value=valor or "", read_only=True,
+                         expand=True, hint_text="AAAA-MM-DD")
+
+    def elegido(e):
+        f = e.control.value
+        if f:
+            texto.value = f.strftime("%Y-%m-%d")
+            texto.error_text = None
+            texto.update()
+
+    def abrir(e):
+        dp = ft.DatePicker(first_date=datetime(2000, 1, 1),
+                           last_date=datetime(2100, 12, 31),
+                           on_change=elegido)
+        if texto.value:
+            try:
+                dp.value = datetime.strptime(texto.value, "%Y-%m-%d")
+            except ValueError:
+                pass
+        _abrir(page, dp)
+
+    def limpiar(e):
+        texto.value = ""
+        texto.update()
+
+    botones = [ft.IconButton(ft.Icons.CALENDAR_MONTH, tooltip="Elegir fecha", on_click=abrir)]
+    if limpiable:
+        botones.append(ft.IconButton(ft.Icons.CLOSE, tooltip="Quitar", on_click=limpiar))
+    return texto, ft.Row([texto, *botones])

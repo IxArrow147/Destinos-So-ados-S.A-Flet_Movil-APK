@@ -5,6 +5,7 @@ from services import auth_service
 from services.api_client import api, ApiError, NoAutorizado
 from ui.components import pantalla_pendiente
 from ui.screens import destinos, destino_form
+from ui.screens import destinos, destino_form, reservas, reserva_form
 
 
 async def _ejecutar(resultado):
@@ -105,12 +106,36 @@ async def main(page: ft.Page):
             page.update()
             await iniciar()
 
+        async def mostrar_reservas():
+            titulo.value = "Reservas"
+            ctrl, cargar = reservas.construir(page, sesion_vencida, abrir_form_reserva)
+            contenido.content = ctrl
+            page.floating_action_button = ft.FloatingActionButton(
+                icon=ft.Icons.ADD, on_click=nueva_reserva)
+            page.update()
+            await cargar()
+
+        async def nueva_reserva(e):
+            await abrir_form_reserva(None)
+
+        async def abrir_form_reserva(reserva):
+            titulo.value = "Editar reserva" if reserva else "Nueva reserva"
+            page.floating_action_button = None
+            ctrl, iniciar = reserva_form.construir(
+                page, reserva, volver=mostrar_reservas, on_sesion_vencida=sesion_vencida)
+            contenido.content = ctrl
+            page.update()
+            await iniciar()
+
         async def ir_a(clave: str):
             if clave == "salir":
                 await cerrar_sesion()
                 return
             if clave == "destinos":
                 await mostrar_destinos()
+                return
+            if clave == "reservas" and u.es_admin:
+                await mostrar_reservas()
                 return
             titulo.value = dict((k, n) for k, n, _ in opciones)[clave]
             page.floating_action_button = None
