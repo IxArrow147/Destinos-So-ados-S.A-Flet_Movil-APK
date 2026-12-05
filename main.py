@@ -6,7 +6,8 @@ from services.api_client import api, ApiError, NoAutorizado
 from ui.components import pantalla_pendiente
 from ui.screens import destinos, destino_form
 from ui.screens import destinos, destino_form, reservas, reserva_form
-
+from ui.screens import destinos, destino_form, reservas, reserva_form, dashboard
+from ui.screens import destinos, destino_form, reservas, reserva_form, dashboard, historial
 
 async def _ejecutar(resultado):
     """Algunas acciones de Flet son síncronas y otras async según la versión."""
@@ -78,6 +79,7 @@ async def main(page: ft.Page):
         opciones = [("destinos", "Destinos", ft.Icons.PLACE)]
         if u.es_admin:
             opciones += [("reservas", "Reservas", ft.Icons.CONFIRMATION_NUMBER),
+                         ("historial", "Historial", ft.Icons.HISTORY),
                          ("dashboard", "Dashboard", ft.Icons.DASHBOARD)]
         opciones.append(("salir", "Cerrar sesión", ft.Icons.LOGOUT))
 
@@ -115,6 +117,31 @@ async def main(page: ft.Page):
             page.update()
             await cargar()
 
+        async def mostrar_historial():
+            titulo.value = "Historial"
+            page.floating_action_button = None
+            ctrl, cargar = historial.construir(page, sesion_vencida, abrir_form_reserva_h)
+            contenido.content = ctrl
+            page.update()
+            await cargar()
+
+        async def abrir_form_reserva_h(reserva):
+            titulo.value = "Editar reserva"
+            page.floating_action_button = None
+            ctrl, iniciar = reserva_form.construir(
+                page, reserva, volver=mostrar_historial, on_sesion_vencida=sesion_vencida)
+            contenido.content = ctrl
+            page.update()
+            await iniciar()
+
+        async def mostrar_dashboard():
+            titulo.value = "Dashboard"
+            page.floating_action_button = None
+            ctrl, cargar = dashboard.construir(page, sesion_vencida)
+            contenido.content = ctrl
+            page.update()
+            await cargar()
+
         async def nueva_reserva(e):
             await abrir_form_reserva(None)
 
@@ -136,6 +163,12 @@ async def main(page: ft.Page):
                 return
             if clave == "reservas" and u.es_admin:
                 await mostrar_reservas()
+                return
+            if clave == "historial" and u.es_admin:
+                await mostrar_historial()
+                return
+            if clave == "dashboard" and u.es_admin:
+                await mostrar_dashboard()
                 return
             titulo.value = dict((k, n) for k, n, _ in opciones)[clave]
             page.floating_action_button = None
