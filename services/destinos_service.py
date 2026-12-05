@@ -1,7 +1,8 @@
 from models import Destino, Pagina
 from services.api_client import api
 import config
-
+import mimetypes
+import os
 
 def listar(page=1, q=None, id_tipo_destino=None, id_pais=None, id_region=None,
            popularidad_min=None, per_page=config.PER_PAGE) -> Pagina:
@@ -39,3 +40,10 @@ def subir_imagen(id_: int, ruta: str) -> Destino:
 
 def clima(id_: int) -> dict:
     return api.get(f"/destinos/{id_}/clima")["data"]
+
+def subir_imagen(id_: int, ruta: str) -> Destino:
+    nombre = os.path.basename(ruta)
+    mime = mimetypes.guess_type(nombre)[0] or "application/octet-stream"
+    with open(ruta, "rb") as f:
+        r = api.post(f"/destinos/{id_}/imagen", files={"imagen": (nombre, f, mime)})
+    return Destino.from_json(r["data"])

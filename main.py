@@ -3,14 +3,13 @@ import flet as ft
 
 from services import auth_service
 from services.api_client import api, ApiError, NoAutorizado
-from ui.components import pantalla_pendiente
 from ui.screens import destinos, destino_form
 from ui.screens import destinos, destino_form, reservas, reserva_form
 from ui.screens import destinos, destino_form, reservas, reserva_form, dashboard
 from ui.screens import destinos, destino_form, reservas, reserva_form, dashboard, historial
 from ui.screens import destinos, destino_form, reservas, reserva_form, dashboard, historial, alertas
 from ui.screens import destinos, destino_form, reservas, reserva_form, dashboard, historial, alertas, destino_detalle
-from ui.components import pantalla_pendiente, alternar_tema
+from ui.components import alternar_tema
 
 async def _ejecutar(resultado):
     """Algunas acciones de Flet son síncronas y otras async según la versión."""
@@ -21,6 +20,8 @@ async def _ejecutar(resultado):
 async def main(page: ft.Page):
     prefs = ft.SharedPreferences()
     page.services.append(prefs)
+    picker = ft.FilePicker()
+    page.services.append(picker)
 
     page.title = "Destinos Soñados"
     page.theme = ft.Theme(color_scheme_seed=ft.Colors.TEAL)
@@ -153,7 +154,8 @@ async def main(page: ft.Page):
             titulo.value = "Detalle"
             page.floating_action_button = None
             ctrl, cargar = destino_detalle.construir(
-                page, destino, volver=mostrar_destinos, on_sesion_vencida=sesion_vencida)
+                page, destino, volver=mostrar_destinos,
+                on_sesion_vencida=sesion_vencida, es_admin=u.es_admin, picker=picker)
             contenido.content = ctrl
             page.update()
             await cargar()
@@ -197,10 +199,6 @@ async def main(page: ft.Page):
             if clave == "alertas" and u.es_admin:
                 await mostrar_alertas()
                 return
-            titulo.value = dict((k, n) for k, n, _ in opciones)[clave]
-            page.floating_action_button = None
-            contenido.content = pantalla_pendiente(titulo.value)
-            page.update()
 
         async def al_cambiar(e):
             clave = opciones[e.control.selected_index][0]
