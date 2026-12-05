@@ -8,6 +8,9 @@ from ui.screens import destinos, destino_form
 from ui.screens import destinos, destino_form, reservas, reserva_form
 from ui.screens import destinos, destino_form, reservas, reserva_form, dashboard
 from ui.screens import destinos, destino_form, reservas, reserva_form, dashboard, historial
+from ui.screens import destinos, destino_form, reservas, reserva_form, dashboard, historial, alertas
+from ui.screens import destinos, destino_form, reservas, reserva_form, dashboard, historial, alertas, destino_detalle
+from ui.components import pantalla_pendiente, alternar_tema
 
 async def _ejecutar(resultado):
     """Algunas acciones de Flet son síncronas y otras async según la versión."""
@@ -20,9 +23,12 @@ async def main(page: ft.Page):
     page.services.append(prefs)
 
     page.title = "Destinos Soñados"
-    page.theme_mode = ft.ThemeMode.LIGHT
     page.theme = ft.Theme(color_scheme_seed=ft.Colors.TEAL)
     page.dark_theme = ft.Theme(color_scheme_seed=ft.Colors.TEAL)
+    page.theme_mode = ft.ThemeMode.LIGHT
+    guardado = await prefs.get("tema")
+    if guardado == "dark":
+        page.theme_mode = ft.ThemeMode.DARK
 
     # ---------------- Login ----------------
     async def mostrar_login(mensaje: str | None = None):
@@ -80,7 +86,8 @@ async def main(page: ft.Page):
         if u.es_admin:
             opciones += [("reservas", "Reservas", ft.Icons.CONFIRMATION_NUMBER),
                          ("historial", "Historial", ft.Icons.HISTORY),
-                         ("dashboard", "Dashboard", ft.Icons.DASHBOARD)]
+                         ("dashboard", "Dashboard", ft.Icons.DASHBOARD),
+                         ("alertas", "Alertas", ft.Icons.NOTIFICATIONS_ACTIVE)]
         opciones.append(("salir", "Cerrar sesión", ft.Icons.LOGOUT))
 
         contenido = ft.Container(expand=True, padding=10)
@@ -88,7 +95,7 @@ async def main(page: ft.Page):
 
         async def mostrar_destinos():
             titulo.value = "Destinos"
-            ctrl, cargar = destinos.construir(page, u.es_admin, sesion_vencida, abrir_form)
+            ctrl, cargar = destinos.construir(page, u.es_admin, sesion_vencida, abrir_form, abrir_detalle)
             contenido.content = ctrl
             page.floating_action_button = (
                 ft.FloatingActionButton(icon=ft.Icons.ADD, on_click=nuevo_destino)
@@ -125,6 +132,14 @@ async def main(page: ft.Page):
             page.update()
             await cargar()
 
+        async def mostrar_alertas():
+            titulo.value = "Alertas"
+            page.floating_action_button = None
+            ctrl, cargar = alertas.construir(page, prefs, sesion_vencida)
+            contenido.content = ctrl
+            page.update()
+            await cargar()
+
         async def abrir_form_reserva_h(reserva):
             titulo.value = "Editar reserva"
             page.floating_action_button = None
@@ -133,6 +148,15 @@ async def main(page: ft.Page):
             contenido.content = ctrl
             page.update()
             await iniciar()
+
+        async def abrir_detalle(destino):
+            titulo.value = "Detalle"
+            page.floating_action_button = None
+            ctrl, cargar = destino_detalle.construir(
+                page, destino, volver=mostrar_destinos, on_sesion_vencida=sesion_vencida)
+            contenido.content = ctrl
+            page.update()
+            await cargar()
 
         async def mostrar_dashboard():
             titulo.value = "Dashboard"
@@ -170,6 +194,9 @@ async def main(page: ft.Page):
             if clave == "dashboard" and u.es_admin:
                 await mostrar_dashboard()
                 return
+            if clave == "alertas" and u.es_admin:
+                await mostrar_alertas()
+                return
             titulo.value = dict((k, n) for k, n, _ in opciones)[clave]
             page.floating_action_button = None
             contenido.content = pantalla_pendiente(titulo.value)
@@ -194,9 +221,21 @@ async def main(page: ft.Page):
         async def abrir_menu(e):
             await _ejecutar(page.show_drawer())
 
+        async def abrir_menu(e):
+            await _ejecutar(page.show_drawer())
+
+        async def cambiar_tema(e):
+            oscuro = alternar_tema(page)
+            e.control.icon = ft.Icons.LIGHT_MODE if oscuro else ft.Icons.DARK_MODE
+            await prefs.set("tema", "dark" if oscuro else "light")
+            page.update()
+
+        icono_tema = ft.Icons.LIGHT_MODE if page.theme_mode == ft.ThemeMode.DARK else ft.Icons.DARK_MODE
+
         page.appbar = ft.AppBar(
             leading=ft.IconButton(ft.Icons.MENU, on_click=abrir_menu),
-            title=titulo)
+            title=titulo,
+            actions=[ft.IconButton(icono_tema, tooltip="Tema claro/oscuro", on_click=cambiar_tema)])
 
         page.controls.clear()
         page.add(ft.SafeArea(contenido, expand=True))

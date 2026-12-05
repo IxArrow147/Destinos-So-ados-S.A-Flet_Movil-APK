@@ -38,4 +38,4 @@ def subir_imagen(id_: int, ruta: str) -> Destino:
 
 
 def clima(id_: int) -> dict:
-    return api.get(f"/destinos/{id_}/clima")
+    return api.get(f"/destinos/{id_}/clima")["data"]

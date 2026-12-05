@@ -6,7 +6,7 @@ from services.api_client import ApiError, NoAutorizado, SinPermiso
 from ui.components import bloque_error, avisar, confirmar
 
 
-def construir(page, es_admin, on_sesion_vencida, on_editar):
+def construir(page, es_admin, on_sesion_vencida, on_editar, on_ver):
     """Devuelve (control, cargar). main llama a `await cargar()` tras mostrarlo."""
     estado = {"pagina": 1, "ultima": 1}
     lista = ft.ListView(expand=True, spacing=8)
@@ -51,12 +51,16 @@ def construir(page, es_admin, on_sesion_vencida, on_editar):
                 ft.IconButton(ft.Icons.DELETE, tooltip="Eliminar",
                               icon_color=ft.Colors.RED, on_click=hacer_eliminar(d)),
             ]
+        async def ver(e, d=d):
+            await on_ver(d)
+
         return ft.Card(ft.ListTile(
             leading=ft.Icon(ft.Icons.PLACE),
             title=ft.Text(d.nombre),
             subtitle=ft.Text(f"{d.region}, {d.pais} · {d.tipo}"),
             trailing=ft.Row([ft.Text(f"★ {d.nivel_popularidad}" if d.nivel_popularidad else ""),
                              *acciones], tight=True),
+            on_click=ver,
         ))
 
     async def cargar():

@@ -3,3 +3,8 @@ DEVICE_NAME = "app-movil-flet"
 TIMEOUT = 15
 PER_PAGE = 15
 ESTADOS_RESERVA = ["Confirmada", "Pendiente", "Cancelada"]
+DIAS_ALERTA = 7
+# Colores semánticos de la app
+COLOR_EXITO = "green"
+COLOR_ERROR = "red"
+COLOR_ALERTA = "orange"

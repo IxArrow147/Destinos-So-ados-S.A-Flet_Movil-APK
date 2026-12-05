@@ -1,10 +1,12 @@
 import asyncio
 import flet as ft
 import flet_charts as fch
+import config
 
 from services import reservas_service
 from services.api_client import ApiError, NoAutorizado
 from ui.components import bloque_error, color_estado
+from services import alertas_service
 
 
 def agrupar_por_mes(reservas, ultimos=6):
@@ -53,7 +55,17 @@ def construir(page, on_sesion_vencida):
             cuerpo.controls = [bloque_error(ex.message, reintentar)]
             page.update()
             return
-
+        
+        activas = alertas_service.detectar(todas)
+        banner = ft.Container(
+            visible=bool(activas), padding=12, border_radius=8,
+            bgcolor=ft.Colors.ORANGE_100,
+            content=ft.Row([
+                ft.Icon(ft.Icons.WARNING_AMBER, color=ft.Colors.ORANGE_800),
+                ft.Text(f"{len(activas)} reserva(s) con saldo pendiente inician en "
+                        f"{config.DIAS_ALERTA} días o menos. Revisa Alertas en el menú.",
+                        color=ft.Colors.BLACK, expand=True)]))
+        
         # ---- Tarjetas de totales ----
         tarjetas = ft.Row([
             _tarjeta("Destinos", str(resumen["total_destinos"]), ft.Icons.PLACE, ft.Colors.TEAL),
@@ -114,6 +126,7 @@ def construir(page, on_sesion_vencida):
             return ft.Text(t, size=16, weight=ft.FontWeight.BOLD)
 
         cuerpo.controls = [
+            banner,
             tarjetas,
             titulo("Reservas por estado"), pie,
             titulo("Total vs abonos por mes"), barras,

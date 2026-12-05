@@ -106,3 +106,10 @@ def campo_fecha(page, etiqueta: str, valor: str = "", limpiable: bool = False):
     if limpiable:
         botones.append(ft.IconButton(ft.Icons.CLOSE, tooltip="Quitar", on_click=limpiar))
     return texto, ft.Row([texto, *botones])
+
+def alternar_tema(page):
+    """Cambia entre claro y oscuro."""
+    oscuro = page.theme_mode == ft.ThemeMode.DARK
+    page.theme_mode = ft.ThemeMode.LIGHT if oscuro else ft.ThemeMode.DARK
+    page.update()
+    return page.theme_mode == ft.ThemeMode.DARK
