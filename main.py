@@ -10,6 +10,7 @@ from ui.screens import destinos, destino_form, reservas, reserva_form, dashboard
 from ui.screens import destinos, destino_form, reservas, reserva_form, dashboard, historial, alertas
 from ui.screens import destinos, destino_form, reservas, reserva_form, dashboard, historial, alertas, destino_detalle
 from ui.components import alternar_tema
+from ui.components import alternar_tema, avisar, abrir_dialogo, cerrar_dialogo
 
 async def _ejecutar(resultado):
     """Algunas acciones de Flet son síncronas y otras async según la versión."""
@@ -22,6 +23,8 @@ async def main(page: ft.Page):
     page.services.append(prefs)
     picker = ft.FilePicker()
     page.services.append(picker)
+    sesion = {"correo": None}
+    reautenticando = {"activo": False}
 
     page.title = "Destinos Soñados"
     page.theme = ft.Theme(color_scheme_seed=ft.Colors.TEAL)
@@ -72,17 +75,63 @@ async def main(page: ft.Page):
 
     async def cerrar_sesion(vencida: bool = False):
         if not vencida:
-            await asyncio.to_thread(auth_service.logout)
+            await asyncio.to_thread(auth_service.logout)  # revoca el token en el servidor
         api.token = None
+        # Datos locales del usuario (el tema es una preferencia del equipo y se conserva)
         await prefs.remove("token")
+        await prefs.remove("eventos_alerta")
         await mostrar_login("Tu sesión venció. Inicia sesión de nuevo." if vencida else None)
 
     async def sesion_vencida():
-        await cerrar_sesion(vencida=True)
+        # Varias llamadas pueden fallar a la vez: solo se abre un diálogo.
+        if reautenticando["activo"]:
+            return
+        reautenticando["activo"] = True
+        api.token = None
+
+        correo = ft.TextField(label="Correo", value=sesion["correo"] or "", read_only=True)
+        clave = ft.TextField(label="Contraseña", password=True,
+                             can_reveal_password=True, autofocus=True)
+        error = ft.Text("", color=ft.Colors.RED)
+        dlg = ft.AlertDialog(
+            modal=True,
+            title=ft.Text("Tu sesión venció"),
+            content=ft.Column([
+                ft.Text("Escribe tu contraseña para continuar. "
+                        "No perderás lo que estás haciendo."),
+                correo, clave, error], tight=True, width=400))
+
+        async def continuar(e):
+            if not clave.value:
+                error.value = "Escribe tu contraseña."
+                page.update()
+                return
+            try:
+                await asyncio.to_thread(auth_service.login, correo.value, clave.value)
+            except ApiError as ex:
+                error.value = ex.message
+                page.update()
+                return
+            await prefs.set("token", api.token)
+            cerrar_dialogo(page, dlg)
+            reautenticando["activo"] = False
+            avisar(page, "Sesión renovada. Repite la acción que estabas haciendo.")
+
+        async def ir_login(e):
+            cerrar_dialogo(page, dlg)
+            reautenticando["activo"] = False
+            await cerrar_sesion(vencida=True)
+
+        dlg.actions = [
+            ft.TextButton("Ir al inicio de sesión", on_click=ir_login),
+            ft.Button("Continuar", on_click=continuar),
+        ]
+        abrir_dialogo(page, dlg)
 
     # ---------------- App con menú ----------------
     async def mostrar_app(u):
         # Opciones según el rol: el usuario normal solo ve Destinos.
+        sesion["correo"] = u.email
         opciones = [("destinos", "Destinos", ft.Icons.PLACE)]
         if u.es_admin:
             opciones += [("reservas", "Reservas", ft.Icons.CONFIRMATION_NUMBER),

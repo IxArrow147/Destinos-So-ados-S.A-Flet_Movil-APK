@@ -113,3 +113,6 @@ def alternar_tema(page):
     page.theme_mode = ft.ThemeMode.LIGHT if oscuro else ft.ThemeMode.DARK
     page.update()
     return page.theme_mode == ft.ThemeMode.DARK
+
+abrir_dialogo = _abrir
+cerrar_dialogo = _cerrar
