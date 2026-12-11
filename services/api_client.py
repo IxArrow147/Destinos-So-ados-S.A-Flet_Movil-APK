@@ -1,5 +1,6 @@
 import httpx
 import config
+import local_db
 
 
 class ApiError(Exception):
@@ -19,6 +20,7 @@ class SinConexion(ApiError): ...         # red caída / timeout
 class ApiClient:
     def __init__(self):
         self.token: str | None = None
+        self.en_linea = True  # lo actualiza cada petición
         self._http = httpx.Client(base_url=config.BASE_URL, timeout=config.TIMEOUT)
 
     def _headers(self) -> dict:
@@ -31,7 +33,10 @@ class ApiClient:
         try:
             resp = self._http.request(method, path, headers=self._headers(), **kwargs)
         except httpx.RequestError:
+            self.en_linea = False
             raise SinConexion(0, "No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.")
+
+        self.en_linea = True  # el servidor respondió, aunque sea con un error
 
         if resp.is_success:
             return resp.json() if resp.content else None
@@ -55,7 +60,17 @@ class ApiClient:
         raise ApiError(resp.status_code, msg)
 
     def get(self, path, params=None):
-        return self.request("GET", path, params=params)
+        """GET con copia local: guarda la respuesta; sin conexión, devuelve la guardada."""
+        k = local_db.clave(path, params)
+        try:
+            datos = self.request("GET", path, params=params)
+        except SinConexion:
+            copia = local_db.leer(k)
+            if copia is None:
+                raise SinConexion(0, "Sin conexión y sin copia guardada de estos datos.")
+            return copia[0]
+        local_db.guardar(k, datos)
+        return datos
 
     def post(self, path, json=None, **kw):
         return self.request("POST", path, json=json, **kw)
@@ -67,4 +82,4 @@ class ApiClient:
         return self.request("DELETE", path)
 
 
-api = ApiClient()  # una sola instancia para toda la app
+api = ApiClient()

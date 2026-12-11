@@ -11,6 +11,8 @@ from ui.screens import destinos, destino_form, reservas, reserva_form, dashboard
 from ui.screens import destinos, destino_form, reservas, reserva_form, dashboard, historial, alertas, destino_detalle
 from ui.components import alternar_tema
 from ui.components import alternar_tema, avisar, abrir_dialogo, cerrar_dialogo
+import local_db
+from services import auth_service, sync_service, catalogos_service
 
 async def _ejecutar(resultado):
     """Algunas acciones de Flet son síncronas y otras async según la versión."""
@@ -23,7 +25,7 @@ async def main(page: ft.Page):
     page.services.append(prefs)
     picker = ft.FilePicker()
     page.services.append(picker)
-    sesion = {"correo": None}
+    sesion = {"correo": None, "tareas": []}
     reautenticando = {"activo": False}
 
     page.title = "Destinos Soñados"
@@ -74,12 +76,17 @@ async def main(page: ft.Page):
         page.update()
 
     async def cerrar_sesion(vencida: bool = False):
+        for t in sesion["tareas"]:
+            t.cancel()
+        sesion["tareas"] = []
         if not vencida:
             await asyncio.to_thread(auth_service.logout)  # revoca el token en el servidor
         api.token = None
         # Datos locales del usuario (el tema es una preferencia del equipo y se conserva)
         await prefs.remove("token")
         await prefs.remove("eventos_alerta")
+        local_db.borrar_todo()
+        catalogos_service.limpiar()
         await mostrar_login("Tu sesión venció. Inicia sesión de nuevo." if vencida else None)
 
     async def sesion_vencida():
@@ -284,8 +291,62 @@ async def main(page: ft.Page):
             title=titulo,
             actions=[ft.IconButton(icono_tema, tooltip="Tema claro/oscuro", on_click=cambiar_tema)])
 
+        barra = ft.Container(padding=8)
+
+        def pintar_estado():
+            sync = local_db.ultima_sync() or "—"
+            if api.en_linea:
+                barra.bgcolor = ft.Colors.GREEN_200
+                icono, texto = ft.Icons.CLOUD_DONE, f"En línea · Última sincronización: {sync}"
+            else:
+                barra.bgcolor = ft.Colors.ORANGE_200
+                icono = ft.Icons.CLOUD_OFF
+                texto = f"Sin conexión · datos guardados · Última sincronización: {sync}"
+            barra.content = ft.Row([
+                ft.Icon(icono, color=ft.Colors.BLACK, size=18),
+                ft.Text(texto, color=ft.Colors.BLACK, size=13, expand=True)])
+            page.update()
+
+        async def sincronizar_fondo(avisar_ok: bool = False):
+            try:
+                await asyncio.to_thread(sync_service.sincronizar, u.es_admin)
+            except NoAutorizado:
+                await sesion_vencida()
+                return
+            except ApiError:
+                return
+            if avisar_ok:
+                avisar(page, "Conexión recuperada. Copia local actualizada.")
+
+        async def vigilar():
+            """Refresca el indicador y, sin conexión, reintenta cada ~8 s."""
+            visto, ciclo = None, 0
+            try:
+                while True:
+                    await asyncio.sleep(2)
+                    ciclo += 1
+                    if not api.en_linea and ciclo % 4 == 0:
+                        try:
+                            await asyncio.to_thread(api.get, "/me")  # prueba de conexión
+                        except NoAutorizado:
+                            await sesion_vencida()
+                        except ApiError:
+                            pass
+                        if api.en_linea:
+                            await sincronizar_fondo(avisar_ok=True)
+                    actual = (api.en_linea, local_db.ultima_sync())
+                    if actual != visto:
+                        visto = actual
+                        pintar_estado()
+            except Exception:
+                pass
         page.controls.clear()
-        page.add(ft.SafeArea(contenido, expand=True))
+        page.add(ft.SafeArea(ft.Column([barra, contenido], expand=True), expand=True))
+        for t in sesion["tareas"]:
+            t.cancel()
+        sesion["tareas"] = [asyncio.create_task(sincronizar_fondo()),
+                            asyncio.create_task(vigilar())]
+        pintar_estado()
         await ir_a("destinos")
 
     # ---------------- Arranque ----------------
