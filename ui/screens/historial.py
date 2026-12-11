@@ -2,10 +2,11 @@ import asyncio
 import flet as ft
 
 import config
-from services import reservas_service
+from services import reservas_service, catalogos_service, export_service
 from services.api_client import ApiError, NoAutorizado, SinPermiso
 from ui.components import (bloque_error, opcion, avisar, confirmar,
                            campo_fecha, color_estado)
+
 
 COLUMNAS = [
     ("numero_reserva", "N°", False),
@@ -29,8 +30,11 @@ def construir(page, on_sesion_vencida, on_editar):
     filtro_estado = ft.Dropdown(
         label="Estado", value="todos",
         options=[opcion("todos", "Todos")] + [opcion(e, e) for e in config.ESTADOS_RESERVA])
+    filtro_cliente = ft.Dropdown(label="Cliente", value="todos",
+                                 options=[opcion("todos", "Todos")])
     desde, fila_desde = campo_fecha(page, "Desde", limpiable=True)
     hasta, fila_hasta = campo_fecha(page, "Hasta", limpiable=True)
+    filtros = ft.Column([filtro_estado, filtro_cliente, fila_desde, fila_hasta], visible=False)
     filtros = ft.Column([filtro_estado, fila_desde, fila_hasta], visible=False)
     btn_ant = ft.IconButton(ft.Icons.CHEVRON_LEFT, disabled=True)
     btn_sig = ft.IconButton(ft.Icons.CHEVRON_RIGHT, disabled=True)
@@ -104,10 +108,53 @@ def construir(page, on_sesion_vencida, on_editar):
             ]) for r in items
         ]
 
+    def filtros_actuales() -> dict:
+        return {
+            "q": buscar.value.strip() or None,
+            "estado": None if filtro_estado.value in (None, "todos") else filtro_estado.value,
+            "id_cliente": None if filtro_cliente.value in (None, "todos") else int(filtro_cliente.value),
+            "fecha_desde": desde.value or None,
+            "fecha_hasta": hasta.value or None,
+        }
+
+    async def exportar(e):
+        if desde.value and hasta.value and desde.value > hasta.value:
+            avisar(page, "La fecha 'Desde' no puede ser mayor que 'Hasta'.", error=True)
+            return
+        cargando.visible = True
+        page.update()
+        try:
+            ruta = await asyncio.to_thread(export_service.exportar_excel, filtros_actuales())
+        except NoAutorizado:
+            await on_sesion_vencida()
+            return
+        except (SinPermiso, ApiError) as ex:
+            avisar(page, ex.message, error=True)
+        except OSError:
+            avisar(page, "No se pudo guardar el archivo. Si está abierto en Excel, ciérralo.", error=True)
+        else:
+            if ruta is None:
+                avisar(page, "No hay reservas con esos filtros para exportar.", error=True)
+            else:
+                avisar(page, f"Excel guardado en: {ruta}")
+        cargando.visible = False
+        page.update()
+    
     async def cargar():
         if desde.value and hasta.value and desde.value > hasta.value:
             avisar(page, "La fecha 'Desde' no puede ser mayor que 'Hasta'.", error=True)
             return
+        if not est.get("cat"):
+            try:
+                cat = await asyncio.to_thread(catalogos_service.cargar)
+                filtro_cliente.options = [opcion("todos", "Todos")] + [
+                    opcion(c["id"], c["nombre"]) for c in cat["clientes"]]
+                est["cat"] = True
+            except NoAutorizado:
+                await on_sesion_vencida()
+                return
+            except ApiError:
+                pass  # el filtro de cliente queda solo con "Todos"
         cargando.visible = True
         area_error.controls.clear()
         page.update()
@@ -117,6 +164,7 @@ def construir(page, on_sesion_vencida, on_editar):
                 page=est["pagina"],
                 q=buscar.value.strip() or None,
                 estado=None if filtro_estado.value in (None, "todos") else filtro_estado.value,
+                id_cliente=None if filtro_cliente.value in (None, "todos") else int(filtro_cliente.value),
                 fecha_desde=desde.value or None,
                 fecha_hasta=hasta.value or None)
         except NoAutorizado:
@@ -162,7 +210,8 @@ def construir(page, on_sesion_vencida, on_editar):
     control = ft.Column([
         ft.Row([buscar,
                 ft.IconButton(ft.Icons.FILTER_LIST, tooltip="Filtros", on_click=alternar),
-                ft.IconButton(ft.Icons.SEARCH, tooltip="Buscar", on_click=aplicar)]),
+                ft.IconButton(ft.Icons.SEARCH, tooltip="Buscar", on_click=aplicar),
+                ft.IconButton(ft.Icons.DOWNLOAD, tooltip="Exportar a Excel", on_click=exportar)]),
         filtros,
         ft.Row([btn_ant, resumen, btn_sig, cargando], alignment=ft.MainAxisAlignment.CENTER),
         area_error,
