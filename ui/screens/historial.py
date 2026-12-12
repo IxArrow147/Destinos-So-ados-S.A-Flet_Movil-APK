@@ -117,29 +117,34 @@ def construir(page, on_sesion_vencida, on_editar):
             "fecha_hasta": hasta.value or None,
         }
 
-    async def exportar(e):
-        if desde.value and hasta.value and desde.value > hasta.value:
-            avisar(page, "La fecha 'Desde' no puede ser mayor que 'Hasta'.", error=True)
-            return
-        cargando.visible = True
-        page.update()
-        try:
-            ruta = await asyncio.to_thread(export_service.exportar_excel, filtros_actuales())
-        except NoAutorizado:
-            await on_sesion_vencida()
-            return
-        except (SinPermiso, ApiError) as ex:
-            avisar(page, ex.message, error=True)
-        except OSError:
-            avisar(page, "No se pudo guardar el archivo. Si está abierto en Excel, ciérralo.", error=True)
-        else:
-            if ruta is None:
-                avisar(page, "No hay reservas con esos filtros para exportar.", error=True)
+    def exportador(funcion, nombre):
+        async def h(e):
+            if desde.value and hasta.value and desde.value > hasta.value:
+                avisar(page, "La fecha 'Desde' no puede ser mayor que 'Hasta'.", error=True)
+                return
+            cargando.visible = True
+            page.update()
+            try:
+                ruta = await asyncio.to_thread(funcion, filtros_actuales())
+            except NoAutorizado:
+                await on_sesion_vencida()
+                return
+            except (SinPermiso, ApiError) as ex:
+                avisar(page, ex.message, error=True)
+            except OSError:
+                avisar(page, "No se pudo guardar el archivo. Si está abierto, ciérralo.", error=True)
             else:
-                avisar(page, f"Excel guardado en: {ruta}")
-        cargando.visible = False
-        page.update()
+                if ruta is None:
+                    avisar(page, "No hay reservas con esos filtros para exportar.", error=True)
+                else:
+                    avisar(page, f"{nombre} guardado en: {ruta}")
+            cargando.visible = False
+            page.update()
+        return h
     
+    exportar_excel = exportador(export_service.exportar_excel, "Excel")
+    exportar_pdf = exportador(export_service.exportar_pdf, "PDF")
+            
     async def cargar():
         if desde.value and hasta.value and desde.value > hasta.value:
             avisar(page, "La fecha 'Desde' no puede ser mayor que 'Hasta'.", error=True)
@@ -211,7 +216,8 @@ def construir(page, on_sesion_vencida, on_editar):
         ft.Row([buscar,
                 ft.IconButton(ft.Icons.FILTER_LIST, tooltip="Filtros", on_click=alternar),
                 ft.IconButton(ft.Icons.SEARCH, tooltip="Buscar", on_click=aplicar),
-                ft.IconButton(ft.Icons.DOWNLOAD, tooltip="Exportar a Excel", on_click=exportar)]),
+                ft.IconButton(ft.Icons.TABLE_VIEW, tooltip="Exportar a Excel", on_click=exportar_excel),
+                ft.IconButton(ft.Icons.PICTURE_AS_PDF, tooltip="Exportar a PDF", on_click=exportar_pdf)]),
         filtros,
         ft.Row([btn_ant, resumen, btn_sig, cargando], alignment=ft.MainAxisAlignment.CENTER),
         area_error,

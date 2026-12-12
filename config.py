@@ -8,3 +8,4 @@ DIAS_ALERTA = 7
 COLOR_EXITO = "green"
 COLOR_ERROR = "red"
 COLOR_ALERTA = "orange"
+BASE_URL_V2 = "https://www.toursystem.site/api/v2"

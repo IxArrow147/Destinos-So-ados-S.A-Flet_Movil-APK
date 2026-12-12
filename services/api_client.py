@@ -41,6 +41,22 @@ class ApiClient:
         if resp.is_success:
             return resp.json() if resp.content else None
 
+        self._levantar_error(resp)
+
+    def get(self, path, params=None):
+        """GET con copia local: guarda la respuesta; sin conexión, devuelve la guardada."""
+        k = local_db.clave(path, params)
+        try:
+            datos = self.request("GET", path, params=params)
+        except SinConexion:
+            copia = local_db.leer(k)
+            if copia is None:
+                raise SinConexion(0, "Sin conexión y sin copia guardada de estos datos.")
+            return copia[0]
+        local_db.guardar(k, datos)
+        return datos
+    
+    def _levantar_error(self, resp):
         try:
             body = resp.json()
         except ValueError:
@@ -58,20 +74,20 @@ class ApiClient:
         if resp.status_code == 503:
             raise ApiError(503, "Servicio externo no disponible. Intenta más tarde.")
         raise ApiError(resp.status_code, msg)
-
-    def get(self, path, params=None):
-        """GET con copia local: guarda la respuesta; sin conexión, devuelve la guardada."""
-        k = local_db.clave(path, params)
+    
+    def descargar(self, path, params=None) -> bytes:
+        """GET de un archivo (PDF) en la API v2. Requiere conexión: no se guarda copia local."""
+        params = {k: v for k, v in (params or {}).items() if v not in (None, "")}
         try:
-            datos = self.request("GET", path, params=params)
-        except SinConexion:
-            copia = local_db.leer(k)
-            if copia is None:
-                raise SinConexion(0, "Sin conexión y sin copia guardada de estos datos.")
-            return copia[0]
-        local_db.guardar(k, datos)
-        return datos
-
+            resp = self._http.get(config.BASE_URL_V2 + path, params=params,
+                                  headers=self._headers(), timeout=60)
+        except httpx.RequestError:
+            self.en_linea = False
+            raise SinConexion(0, "No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.")
+        self.en_linea = True
+        if resp.is_success:
+            return resp.content
+        self._levantar_error(resp)
     def post(self, path, json=None, **kw):
         return self.request("POST", path, json=json, **kw)
 

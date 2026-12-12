@@ -4,7 +4,7 @@ from pathlib import Path
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
-
+from services.api_client import api
 from services import reservas_service
 
 COLOR_ESTADO = {"Confirmada": "C8E6C9", "Pendiente": "FFE0B2", "Cancelada": "FFCDD2"}
@@ -148,4 +148,13 @@ def exportar_excel(filtros: dict) -> Path | None:
 
     ruta = carpeta_descargas() / f"reservas_{datetime.now():%Y%m%d_%H%M%S}.xlsx"
     wb.save(ruta)
+    return ruta
+
+def exportar_pdf(filtros: dict) -> Path:
+    """Descarga el reporte PDF que genera Laravel (API v2) y lo guarda en Descargas."""
+    permitidos = {k: filtros[k] for k in ("q", "estado", "id_cliente", "fecha_desde", "fecha_hasta")
+                  if filtros.get(k) not in (None, "")}
+    contenido = api.descargar("/reservas/reporte", params=permitidos)
+    ruta = carpeta_descargas() / f"reporte_reservas_{datetime.now():%Y%m%d_%H%M%S}.pdf"
+    ruta.write_bytes(contenido)
     return ruta
