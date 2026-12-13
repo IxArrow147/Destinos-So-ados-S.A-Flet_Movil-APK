@@ -1,0 +1,21 @@
+[project]
+name = "destinos-movil"
+version = "1.0.0"
+description = "Cliente móvil de Destinos Soñados (API TourSystem)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "flet==1.1.4",
+    "flet-charts==1.1.4",
+    "httpx",
+    "openpyxl",
+]
+
+[tool.flet]
+org = "com.destinossonados"
+product = "Destinos Soñados"
+company = "Destinos Soñados S.A."
+copyright = "Copyright (C) 2026"
+
+[tool.flet.app]
+path = "src"
